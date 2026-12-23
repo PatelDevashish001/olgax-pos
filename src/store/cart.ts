@@ -32,6 +32,7 @@ export interface CartState {
   paymentLines: PaymentLine[];
   /** Tip amount in currency units */
   tipAmount: number;
+  customTip: string;
   /** Selected tip percentage (null when no preset is selected, e.g. a custom amount) */
   tipPercent: number | null;
   /** Custom tax rate override (null means use default) */
@@ -50,7 +51,7 @@ export interface CartState {
   setDiscount: (amount: number, type: "fixed" | "percent") => void;
   setPaymentMethod: (method: PaymentMethod) => void;
   setAmountTendered: (amount: number) => void;
-  setTipAmount: (amount: number) => void;
+  setTipAmount: (amount: number, customTip?: string) => void;
   setTipPercent: (percent: number | null) => void;
   setTaxRate: (rate: number | null) => void;
   setLoyaltyPointsUsed: (points: number, redeemValue?: number) => void;
@@ -82,6 +83,7 @@ export const useCartStore = create<CartState>()(
       amountTendered: 0,
       paymentLines: [],
       tipAmount: 0,
+      customTip: "",
       tipPercent: null,
       taxRate: null,
       loyaltyPointsUsed: 0,
@@ -136,7 +138,7 @@ export const useCartStore = create<CartState>()(
 
       setPaymentMethod: (method) => set({ paymentMethod: method }),
       setAmountTendered: (amount) => set({ amountTendered: amount }),
-      setTipAmount: (amount) => set({ tipAmount: Math.max(0, amount) }),
+      setTipAmount: (amount, customTip = "") => set({ tipAmount: amount, customTip }),
       setTipPercent: (percent) => set({ tipPercent: percent }),
       setTaxRate: (rate) => set({ taxRate: rate }),
       setLoyaltyPointsUsed: (points, redeemValue = 0) =>
@@ -168,6 +170,7 @@ export const useCartStore = create<CartState>()(
           amountTendered: 0,
           paymentLines: [],
           tipAmount: 0,
+          customTip: "",
           tipPercent: null,
           taxRate: null,
           loyaltyPointsUsed: 0,

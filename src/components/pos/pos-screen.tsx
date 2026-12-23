@@ -79,7 +79,7 @@ export function POSScreen() {
     tipAmount,
   } = useCartStore();
 
-  const { subtotal: sub, totalDiscount: disc, taxAmount: tax, total: tot } = totals(taxRate);
+  const { subtotal: sub, totalDiscount: disc, taxAmount: tax, total: tot, tipValid } = totals(taxRate);
 
   // Auto-switch to cart tab on mobile whenever a new item is added
   useEffect(() => {
@@ -339,7 +339,7 @@ export function POSScreen() {
               <span>{formatCurrency(tax)}</span>
             </div>
           )}
-          {tipAmount > 0 && (
+          {tipValid && tipAmount > 0 && (
             <div className="flex justify-between text-muted-foreground">
               <span>{t("tip")}</span>
               <span>{formatCurrency(tipAmount)}</span>

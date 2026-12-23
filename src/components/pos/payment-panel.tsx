@@ -40,6 +40,10 @@ interface PaymentPanelProps {
   customerId?: string | null;
 }
 
+function isTipInputValid(value: string) {
+  return value === "" || (/^(?:[0-9]+(?:\.[0-9]{0,2})?|\.[0-9]{1,2})$/.test(value) && Number.isFinite(Number(value)));
+}
+
 const TIP_PRESETS = [
   { label: "10%", value: 10 },
   { label: "15%", value: 15 },
@@ -64,6 +68,7 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
     clearPaymentLines,
     clearCart,
     tipAmount,
+    customTip,
     setTipAmount,
     tipPercent,
     setTipPercent,
@@ -81,7 +86,6 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
   const [loading, setLoading] = useState(false);
   const [holdLoading, setHoldLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [customTip, setCustomTip] = useState("");
   const [showTaxEdit, setShowTaxEdit] = useState(false);
   const [splitInput, setSplitInput] = useState<Partial<Record<PaymentMethod, string>>>({});
 
@@ -114,7 +118,9 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
   }, [customerId, setLoyaltyPointsUsed]);
 
   const effectiveTaxRate = taxRateOverride ?? taxRate;
-  const { total: tot, subtotal, discountValue, totalDiscount, taxAmount } = totals(taxRate);
+  const { total: tot, subtotal, discountValue, totalDiscount, taxAmount, tipLimit, tipValid } =
+    totals(taxRate);
+  const invalidTip = !tipValid || !isTipInputValid(customTip);
   const loyaltyDiscount = roundCurrency(totalDiscount - discountValue);
   const maxPoints = loyaltyInfo
     ? Math.min(
@@ -135,7 +141,7 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
   // Keep a preset tip in step with the cart: recompute the amount from the
   // selected percentage whenever the subtotal changes.
   useEffect(() => {
-    if (tipPercent !== null) setTipAmount((sub * tipPercent) / 100);
+    if (tipPercent !== null) setTipAmount(roundCurrency((sub * tipPercent) / 100));
   }, [sub, tipPercent, setTipAmount]);
 
   function handleTipPreset(pct: number) {
@@ -144,17 +150,13 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
       setTipAmount(0);
     } else {
       setTipPercent(pct);
-      setTipAmount((sub * pct) / 100);
+      setTipAmount(roundCurrency((sub * pct) / 100));
     }
-    setCustomTip("");
   }
 
   function handleCustomTip(val: string) {
-    setCustomTip(val);
     setTipPercent(null);
-    const n = parseFloat(val);
-    if (!isNaN(n) && n >= 0) setTipAmount(n);
-    else if (val === "") setTipAmount(0);
+    setTipAmount(isTipInputValid(val) ? Number(val) : 0, val);
   }
 
   function handleSplitInput(method: PaymentMethod, val: string) {
@@ -165,7 +167,7 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
   }
 
   async function handleCompleteSale() {
-    if (isEmpty || splitBlocked) return;
+    if (isEmpty || splitBlocked || invalidTip) return;
     setError(null);
     setLoading(true);
 
@@ -276,9 +278,9 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground">Tip</span>
-            {tipAmount > 0 && (
+            {(tipAmount > 0 || invalidTip) && (
               <button
-                onClick={() => { setTipPercent(null); setTipAmount(0); setCustomTip(""); }}
+                onClick={() => { setTipPercent(null); setTipAmount(0); }}
                 className="text-xs text-muted-foreground hover:text-destructive"
               >
                 Remove
@@ -300,15 +302,22 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
               </button>
             ))}
             <input
-              type="number"
-              min={0}
-              step={0.01}
-              value={customTip}
+              type="text"
+              inputMode="decimal"
+              aria-label="Custom tip amount"
+              aria-invalid={invalidTip}
+              aria-describedby={invalidTip ? "tip-error" : undefined}
+              value={customTip || (tipPercent === null && tipAmount > 0 ? tipAmount : "")}
               onChange={(e) => handleCustomTip(e.target.value)}
               placeholder="Custom"
               className="w-20 rounded-md border px-2 py-1.5 text-xs text-center bg-background focus:outline-none focus:ring-2 focus:ring-ring"
             />
           </div>
+          {invalidTip && (
+            <p id="tip-error" role="alert" className="text-xs text-destructive">
+              Enter a tip from {formatCurrency(0)} to {formatCurrency(tipLimit)} with up to two decimal places.
+            </p>
+          )}
         </div>
       )}
 
@@ -632,7 +641,7 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
               )}
             </div>
           )}
-          {tipAmount > 0 && (
+          {!invalidTip && tipAmount > 0 && (
             <div className="flex justify-between text-muted-foreground">
               <span>Tip</span>
               <span>{formatCurrency(tipAmount)}</span>
@@ -651,7 +660,7 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
       <button
         data-charge-btn
         onClick={handleCompleteSale}
-        disabled={isEmpty || loading || splitBlocked}
+        disabled={isEmpty || loading || splitBlocked || invalidTip}
         className="w-full rounded-md bg-primary py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors disabled:pointer-events-none disabled:opacity-50"
       >
         {loading ? "Processingâ€¦" : `${t("checkout")} ${formatCurrency(tot)}`}
